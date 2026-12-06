@@ -1,16 +1,16 @@
 'use strict';
 const E=window.Engine,D=window.OPENINGS,$=id=>document.getElementById(id), names={go:'囲碁',shogi:'将棋',othello:'オセロ',gomoku:'五目並べ',chess:'チェス'};
 let game='othello',entry=null,history=[],moves=[],at=0,free=false,selected=-1,drop='',timer=null,numbered=true,error='';
-let training=false,mistakes=0,answers=[],wrongChoices=new Set(),hinted=false,completionSaved=false;
+let training=false,mistakes=0,wrongCell=-1,hinted=false,completionSaved=false,pendingPromotion=null;
 let learned={};try{const saved=JSON.parse(localStorage.getItem('opening-atlas-learn-v1')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))learned=saved}catch{}
-const signature=e=>e.moves.join(' ');
+const signature=e=>'tap-v1:'+e.moves.join(' ');
 const isMastered=e=>learned[e.id]?.signature===signature(e)&&learned[e.id]?.mastered===true;
 let favorites=new Set();try{favorites=new Set(JSON.parse(localStorage.getItem('opening-atlas-favs')||'[]'))}catch{}
 const make=(tag,text,cls)=>{let x=document.createElement(tag);x.textContent=text;if(cls)x.className=cls;return x};
 function stop(){if(timer){clearInterval(timer);timer=null}$('auto').textContent='自動再生'}
 function setCatalog(open){$('catalog').classList.toggle('open',open);$('catalog-toggle').setAttribute('aria-expanded',String(open));$('catalog-arrow').textContent=open?'⌃':'⌄'}
 $('catalog-toggle').onclick=()=>setCatalog(!$('catalog').classList.contains('open'));
-function select(e,step=0){stop();setCatalog(false);training=false;mistakes=0;answers=[];wrongChoices.clear();hinted=false;completionSaved=false;entry=e;game=e.game;history=[E.initial(game)];moves=e.moves.slice();for(let m of moves)history.push(E.apply(history.at(-1),m));at=Math.max(0,Math.min(moves.length,step));free=false;selected=-1;drop='';error='';renderTabs();renderList();render();updateHash()}
+function select(e,step=0){stop();setCatalog(false);training=false;mistakes=0;wrongCell=-1;hinted=false;pendingPromotion=null;completionSaved=false;entry=e;game=e.game;history=[E.initial(game)];moves=e.moves.slice();for(let m of moves)history.push(E.apply(history.at(-1),m));at=Math.max(0,Math.min(moves.length,step));free=false;selected=-1;drop='';error='';renderTabs();renderList();render();updateHash()}
 function updateHash(){if(!entry)return;historyUrl('#'+entry.id+'/'+at)}function historyUrl(hash){try{window.history.replaceState(null,'',hash)}catch{}}
 const rankNames={S:'暗記必須',A:'優先学習',B:'追加学習',C:'研究・対策'};
 const ranked=(items)=>items.filter(e=>!e.excludedReason).slice().sort((a,b)=>a.priority.localeCompare(b.priority));
@@ -35,15 +35,19 @@ svgNode('rect',{width:size,height:size,fill:game==='othello'?'url(#felt)':game==
 if(othello){svgNode('rect',{x:pad,y:pad,width:size-2*pad,height:size-2*pad,fill:'url(#felt)'},v);for(let i=0;i<n;i++){svgNode('text',{x:pad+(i+.5)*step,y:14,'text-anchor':'middle','font-size':14,fill:'#f3f7e9'},v,String.fromCharCode(97+i));svgNode('text',{x:10,y:pad+(i+.5)*step,'text-anchor':'middle','dominant-baseline':'central','font-size':14,fill:'#f3f7e9'},v,String(i+1))}}
 if(stone){for(let i=0;i<n;i++){let a=pad+i*step;svgNode('path',{d:`M${pad} ${a}H${size-pad} M${a} ${pad}V${size-pad}`,stroke:'#77552e','stroke-width':1},v)}let stars=game==='go'?[3,9,15]:[3,7,11];for(let x of stars)for(let y of stars)if(game==='go'||(x===7&&y===7)||(x!==7&&y!==7))svgNode('circle',{cx:pad+x*step,cy:pad+y*step,r:3,fill:'#77552e'},v)}
 for(let i=0;i<n*n;i++){let x=i%n,y=Math.floor(i/n),cx=stone?pad+x*step:pad+(x+.5)*step,cy=stone?pad+y*step:pad+(y+.5)*step,p=s.b[i];if(!stone){svgNode('rect',{x:pad+x*step,y:pad+y*step,width:step,height:step,fill:game==='chess'?((x+y)%2?'#986f4d':'#e9d2ac'):game==='othello'?'url(#felt)':'url(#wood)',stroke:game==='chess'?'none':game==='othello'?'#a2b39b':'#8a6b48','stroke-opacity':game==='othello'?'.55':'1','stroke-width':game==='othello'?1.1:.7},v);if(game==='chess'&&y===n-1)svgNode('text',{x:x*step+4,y:(y+1)*step-4,'font-size':11,fill:'#352a20'},v,String.fromCharCode(97+x));if(game==='chess'&&x===0)svgNode('text',{x:4,y:y*step+12,'font-size':11,fill:'#352a20'},v,String(n-y))}
-if(i===selected||i===s.last&&!stone)svgNode('rect',{x:cx-step/2,y:cy-step/2,width:step,height:step,fill:i===selected?'#ead28d':'#cbb477',opacity:.48},v);
-if(p){if(stone||game==='othello'){let r=step*(stone?.44:.41);svgNode('circle',{cx:cx+1,cy:cy+2,r,fill:'#16130f',opacity:.27},v);svgNode('circle',{cx,cy,r,fill:p==='b'?'url(#black-stone)':'url(#white-stone)',stroke:p==='b'?'#10140f':'#b3aa97','stroke-width':1.2},v);if(numbered&&stone&&s.nums[i])svgNode('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central','font-size':step*.43,fill:p==='b'?'white':'#282d29','font-weight':700},v,s.nums[i]);else if(i===s.last)svgNode('circle',{cx,cy,r:r*.19,fill:p==='b'?'#fff':'#282d29'},v)}else if(game==='chess'){svgNode('text',{x:cx,y:cy+step*.03,'text-anchor':'middle','dominant-baseline':'central','font-size':step*.82,'font-family':'DejaVu Sans,Segoe UI Symbol,Arial Unicode MS,serif',fill:E.color(game,p)==='w'?'#fffdf4':'#202020',stroke:E.color(game,p)==='w'?'#252525':'#f5efde','stroke-width':1,'paint-order':'stroke'},v,chessGlyph[p])}else{let g=svgNode('g',{transform:`translate(${cx} ${cy}) rotate(${E.color(game,p)==='w'?180:0})`},v);let r=step*.41;svgNode('path',{d:`M${-r} ${r}L${-r*.8} ${-r*.52}L0 ${-r}L${r*.8} ${-r*.52}L${r} ${r}Z`,fill:'#efdbad',stroke:'#8c6637','stroke-width':1.5},g);svgNode('text',{x:0,y:2,'dominant-baseline':'central','text-anchor':'middle','font-size':step*.44,fill:p.startsWith('+')?'#a62b25':'#292018','font-weight':700},g,shogiGlyph[p.toUpperCase()])}}
+if(i===selected)svgNode('rect',{x:cx-step/2,y:cy-step/2,width:step,height:step,fill:'#ead28d',opacity:.48},v);
+if(p){if(stone||game==='othello'){let r=step*(stone?.44:.41);svgNode('circle',{cx:cx+1,cy:cy+2,r,fill:'#16130f',opacity:.27},v);svgNode('circle',{cx,cy,r,fill:p==='b'?'url(#black-stone)':'url(#white-stone)',stroke:p==='b'?'#10140f':'#b3aa97','stroke-width':1.2},v);if(numbered&&!training&&stone&&s.nums[i])svgNode('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central','font-size':step*.43,fill:p==='b'?'white':'#282d29','font-weight':700},v,s.nums[i]);}else if(game==='chess'){svgNode('text',{x:cx,y:cy+step*.03,'text-anchor':'middle','dominant-baseline':'central','font-size':step*.82,'font-family':'DejaVu Sans,Segoe UI Symbol,Arial Unicode MS,serif',fill:E.color(game,p)==='w'?'#fffdf4':'#202020',stroke:E.color(game,p)==='w'?'#252525':'#f5efde','stroke-width':1,'paint-order':'stroke'},v,chessGlyph[p])}else{let g=svgNode('g',{transform:`translate(${cx} ${cy}) rotate(${E.color(game,p)==='w'?180:0})`},v);let r=step*.41;svgNode('path',{d:`M${-r} ${r}L${-r*.8} ${-r*.52}L0 ${-r}L${r*.8} ${-r*.52}L${r} ${r}Z`,fill:'#efdbad',stroke:'#8c6637','stroke-width':1.5},g);svgNode('text',{x:0,y:2,'dominant-baseline':'central','text-anchor':'middle','font-size':step*.44,fill:p.startsWith('+')?'#a62b25':'#292018','font-weight':700},g,shogiGlyph[p.toUpperCase()])}}
 if(free&&game==='othello'&&!p&&E.flips(s,i).length)svgNode('circle',{cx,cy,r:step*.09,fill:'#d7edb9'},v);
-if(free){let h=svgNode('rect',{x:Math.max(0,cx-step/2),y:Math.max(0,cy-step/2),width:step,height:step,fill:'transparent','data-cell':i},v);h.addEventListener('click',()=>click(i))}}
+if(i===s.last)markRing(v,cx,cy,step,'#a84d37',false);if(training&&hinted&&at<moves.length){let hint=moveSquares(moves[at]);if(i===wrongCell)markRing(v,cx,cy,step,'#a84d37',true);if(i===hint.to)markRing(v,cx,cy,step,'#e7bb60',false);if(i===hint.from)markRing(v,cx,cy,step,'#e7bb60',true)}
+if(free||(training&&at<moves.length)){let h=svgNode('rect',{x:Math.max(0,cx-step/2),y:Math.max(0,cy-step/2),width:step,height:step,fill:'transparent','data-cell':i},v);h.addEventListener('click',()=>training?trainingClick(i):click(i))}}
 }
+function markRing(v,cx,cy,step,color,dashed){const r=step*.445;const attrs={cx,cy,r,fill:'none','pointer-events':'none'};svgNode('circle',{...attrs,stroke:'#fff1d6','stroke-width':Math.max(1.5,step*.09),opacity:.95},v);svgNode('circle',{...attrs,stroke:color,'stroke-width':Math.max(1.2,step*.055),...(dashed?{'stroke-dasharray':(step*.12)+' '+(step*.08)}:{})},v)}
+function moveSquares(m){if(m==='pass')return{from:-1,to:-1};if(['shogi','chess'].includes(game))return{from:m[1]==='*'?-1:E.coord(game,m.slice(0,2)),to:E.coord(game,m.slice(2,4))};return{from:-1,to:E.coord(game,m)}}
+function focusBoard(){const board=$('board');if(typeof board.scrollIntoView==='function'){const go=()=>board.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});if(typeof requestAnimationFrame==='function')requestAnimationFrame(go);else go()}}
 function click(i){if(!free)return;let s=history[at],m;error='';if(['chess','shogi'].includes(game)){if(drop){m=drop+'*'+E.label(game,i);drop=''}else if(s.b[i]&&E.color(game,s.b[i])===s.turn){selected=i===selected?-1:i;render();return}else if(selected>=0){m=E.label(game,selected)+E.label(game,i);let p=s.b[selected];if(game==='chess'&&p.toLowerCase()==='p'&&(i<8||i>=56)){let a=prompt('昇格先 q / r / b / n','q');if(!a||!['q','r','b','n'].includes(a))return;m+=a}if(game==='shogi'&&!p.startsWith('+')&&'PLNSBR'.includes(p.toUpperCase())&&(s.turn==='b'?(selected<27||i<27):(selected>=54||i>=54))&&confirm('成りますか？'))m+='+';selected=-1}else return}else m=E.label(game,i);try{let next=E.apply(s,m);history=history.slice(0,at+1).concat(next);moves=moves.slice(0,at).concat(m);at++}catch(e){error=e.message}render()}
 function moveTo(i){at=Math.max(0,Math.min(moves.length,i));selected=-1;drop='';error='';render();if(!free)updateHash()}
 function related(){let prefix=moves.slice(0,at),r=ranked(D.filter(e=>e.game===game&&e.id!==entry.id&&e.moves.length>at&&prefix.every((m,i)=>m===e.moves[i]))).slice(0,6);$('related').replaceChildren(make('span',at?'同じ手順からの別候補':'ほかの定石'));for(let e of r){let b=make('button',e.name);b.onclick=()=>{if(!matchesRank(e))$('priority').value='all';select(e,at)};$('related').append(b)}if(!r.length)$('related').append(make('span','なし'))}
-function render(){let s=history[at];$('catalog-current').textContent=entry.name;$('name').textContent=entry.name;$('category').textContent=entry.category;$('description').textContent=entry.description;$('rankdetail').replaceChildren(make('span',entry.priority+' '+rankNames[entry.priority],'rank rank-'+entry.priority),make('span',entry.priorityReason));$('source').href=entry.source;$('continuation-source').hidden=!entry.continuationSource;$('continuation-source').href=entry.continuationSource||entry.source;$('fav').textContent=favorites.has(entry.id)?'★ 保存済み':'☆ 保存';$('status').textContent=game==='othello'&&!s.b.some((_,i)=>E.flips(s,i,'b').length||E.flips(s,i,'w').length)?'終局 · 黒 '+s.b.filter(x=>x==='b').length+' / 白 '+s.b.filter(x=>x==='w').length:(game==='shogi'?(s.turn==='b'?'先手':'後手'):(s.turn==='b'?'黒':'白'))+'の手番'+(free?' · 自由並べ':'');if(game==='othello'&&$('status').textContent.startsWith('終局')===false)$('status').textContent+=' · 黒 '+s.b.filter(x=>x==='b').length+' / 白 '+s.b.filter(x=>x==='w').length;$('numbers').textContent='手数表示 '+(numbered?'ON':'OFF');$('numbers').hidden=!['go','gomoku'].includes(game);draw(s);$('hands').replaceChildren();if(game==='shogi'){for(let t of ['w','b']){let v=make('div',t==='b'?'先手持駒：':'後手持駒：');for(let [p,n] of Object.entries(s.hands[t]))if(n>0){let b=make('button',shogiGlyph[p]+n);b.disabled=!free||s.turn!==t;b.onclick=()=>{drop=p;selected=-1;error='打つ場所を選択';render()};v.append(b)}$('hands').append(v)}}$('range').max=moves.length;$('range').value=at;$('progress').textContent=at+' / '+moves.length+' 手';$('current-move').textContent=at?'着手 '+moves[at-1]:'初期局面';$('next-move').textContent=at<moves.length?'次 '+moves[at]:'';$('first').disabled=$('back').disabled=at===0;$('next').disabled=$('last').disabled=at===moves.length;$('auto').disabled=free;$('free').textContent=free?'定石手順に戻る':'自由並べを開始';$('notice').textContent=error||(free?(['shogi','chess'].includes(game)?'図面編集用：駒の動き・王手の完全合法判定なし':game==='gomoku'?'自由打ち：禁じ手・勝敗判定なし':game==='go'?'簡易ルール：取り・自殺手・単純コウ対応':'石を返せる場所に着手'):'');$('moves').replaceChildren();moves.forEach((m,i)=>{let b=make('button',`${i+1}. ${m}`,i+1===at?'current':'');b.onclick=()=>{stop();moveTo(i+1)};$('moves').append(b)});related();renderLearning()}
+function render(){let s=history[at];$('catalog-current').textContent=entry.name;$('name').textContent=entry.name;$('category').textContent=entry.category;$('description').textContent=entry.description;$('rankdetail').replaceChildren(make('span',entry.priority+' '+rankNames[entry.priority],'rank rank-'+entry.priority),make('span',entry.priorityReason));$('source').href=entry.source;$('continuation-source').hidden=!entry.continuationSource;$('continuation-source').href=entry.continuationSource||entry.source;$('fav').textContent=favorites.has(entry.id)?'★ 保存済み':'☆ 保存';$('status').textContent=game==='othello'&&!s.b.some((_,i)=>E.flips(s,i,'b').length||E.flips(s,i,'w').length)?'終局 · 黒 '+s.b.filter(x=>x==='b').length+' / 白 '+s.b.filter(x=>x==='w').length:(game==='shogi'?(s.turn==='b'?'先手':'後手'):(s.turn==='b'?'黒':'白'))+'の手番'+(free?' · 自由並べ':'');if(game==='othello'&&$('status').textContent.startsWith('終局')===false)$('status').textContent+=' · 黒 '+s.b.filter(x=>x==='b').length+' / 白 '+s.b.filter(x=>x==='w').length;$('numbers').textContent='手数表示 '+(numbered?'ON':'OFF');$('numbers').hidden=training||!['go','gomoku'].includes(game);draw(s);$('hands').replaceChildren();if(game==='shogi'){for(let t of ['w','b']){let v=make('div',t==='b'?'先手持駒：':'後手持駒：');for(let [p,n] of Object.entries(s.hands[t]))if(n>0){let b=make('button',shogiGlyph[p]+n);b.disabled=(!free&&!training)||s.turn!==t||(training&&(hinted||at===moves.length));b.onclick=()=>{drop=p;selected=-1;error='打つ場所を選択';render()};v.append(b)}$('hands').append(v)}}$('range').max=moves.length;$('range').value=at;$('progress').textContent=at+' / '+moves.length+' 手';$('current-move').textContent=at?'着手 '+moves[at-1]:'初期局面';$('next-move').textContent=at<moves.length?'次 '+moves[at]:'';$('first').disabled=$('back').disabled=at===0;$('next').disabled=$('last').disabled=at===moves.length;$('auto').disabled=free;$('free').textContent=free?'定石手順に戻る':'自由並べを開始';$('notice').textContent=error||(free?(['shogi','chess'].includes(game)?'図面編集用：駒の動き・王手の完全合法判定なし':game==='gomoku'?'自由打ち：禁じ手・勝敗判定なし':game==='go'?'簡易ルール：取り・自殺手・単純コウ対応':'石を返せる場所に着手'):'');$('moves').replaceChildren();moves.forEach((m,i)=>{let b=make('button',`${i+1}. ${m}`,i+1===at?'current':'');b.onclick=()=>{stop();moveTo(i+1);focusBoard()};$('moves').append(b)});related();renderLearning()}
 $('search').oninput=renderList;$('priority').onchange=renderList;$('onlyfav').onchange=renderList;$('fav').onclick=()=>{if(favorites.has(entry.id))favorites.delete(entry.id);else favorites.add(entry.id);try{localStorage.setItem('opening-atlas-favs',JSON.stringify([...favorites]))}catch{}renderList();render()};$('first').onclick=()=>{stop();moveTo(0)};$('back').onclick=()=>{stop();moveTo(at-1)};$('next').onclick=()=>{stop();moveTo(at+1)};$('last').onclick=()=>{stop();moveTo(moves.length)};$('range').oninput=e=>{stop();moveTo(Number(e.target.value))};$('auto').onclick=()=>{if(timer){stop();return}if(at===moves.length)moveTo(0);$('auto').textContent='停止';timer=setInterval(()=>{moveTo(at+1);if(at===moves.length)stop()},850)};$('numbers').onclick=()=>{numbered=!numbered;render()};$('free').onclick=()=>{stop();if(free){select(entry,Math.min(at,entry.moves.length));return}free=true;history=history.slice(0,at+1);moves=moves.slice(0,at);render()};$('copy').onclick=async()=>{let url=location.href.split('#')[0]+'#'+entry.id+'/'+Math.min(at,entry.moves.length);try{await navigator.clipboard.writeText(url);$('copy').textContent='コピー済み';setTimeout(()=>$('copy').textContent='リンクをコピー',1200)}catch{prompt('共有リンク',url)}};document.addEventListener('keydown',e=>{if(training||['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();moveTo(at+1)}if(e.key==='ArrowLeft'){e.preventDefault();stop();moveTo(at-1)}});
 
 function benefit(e){
@@ -62,34 +66,39 @@ function recommendation(){
 }
 function trainingStart(){
  stop();if(free)select(entry,0);
- training=true;mistakes=0;answers=[];wrongChoices.clear();hinted=false;completionSaved=false;
- at=0;selected=-1;drop='';error='';render();updateHash();
+ training=true;mistakes=0;wrongCell=-1;hinted=false;pendingPromotion=null;completionSaved=false;
+ at=0;selected=-1;drop='';error='';render();updateHash();focusBoard();
 }
 function trainingEnd(){
- training=false;answers=[];wrongChoices.clear();hinted=false;render();
+ training=false;wrongCell=-1;hinted=false;pendingPromotion=null;selected=-1;drop='';error='';render();
 }
-function possible(s,target){
- // Candidate distractors are playable by this diagram engine, not rated alternatives.
- let out=new Set();
- function add(m){if(m===target||out.has(m))return;try{E.apply(s,m);out.add(m)}catch{}}
- if(['go','gomoku','othello'].includes(game)){
-  for(let i=0;i<s.b.length;i++)if(!s.b[i])add(E.label(game,i));
- }else{
-  for(let i=0;i<s.b.length;i++)if(s.b[i]&&E.color(game,s.b[i])===s.turn){
-   for(let k=0;k<s.b.length;k++){
-    if(i===k)continue;
-    const m=E.label(game,i)+E.label(game,k);
-    if(game==='chess'&&s.b[i].toLowerCase()==='p'&&(k<8||k>=56)){for(const p of ['q','r','b','n'])add(m+p)}
-    else add(m);
-   }
-  }
-  if(game==='shogi')for(const [p,n] of Object.entries(s.hands[s.turn]))if(n>0)for(let k=0;k<s.b.length;k++)if(!s.b[k])add(p+'*'+E.label(game,k));
+function wrongAnswer(i){
+ mistakes++;wrongCell=i;hinted=true;pendingPromotion=null;selected=-1;drop='';render();
+}
+function answerMove(m,i){
+ if(m===moves[at])advanceQuiz();else wrongAnswer(i);
+}
+function trainingClick(i){
+ if(!training||hinted||pendingPromotion||at===moves.length)return;
+ const s=history[at],target=moves[at];
+ if(target==='pass')return;
+ if(!['shogi','chess'].includes(game)){
+  if(s.b[i])return;
+  answerMove(E.label(game,i),i);return;
  }
- const items=[...out];for(let i=items.length-1;i>0;i--){let k=Math.floor(Math.random()*(i+1));[items[i],items[k]]=[items[k],items[i]]}
- const options=[target,...items.slice(0,2)];for(let i=options.length-1;i>0;i--){let k=Math.floor(Math.random()*(i+1));[options[i],options[k]]=[options[k],options[i]]}return options;
+ if(drop){answerMove(drop+'*'+E.label(game,i),i);return}
+ if(s.b[i]&&E.color(game,s.b[i])===s.turn){selected=i===selected?-1:i;render();return}
+ if(selected<0)return;
+ const p=s.b[selected],m=E.label(game,selected)+E.label(game,i);
+ try{E.apply(s,m)}catch(e){wrongAnswer(i);return}
+ let choices=null;
+ if(game==='chess'&&p.toLowerCase()==='p'&&(i<8||i>=56))choices=[['q','クイーン'],['r','ルーク'],['b','ビショップ'],['n','ナイト']];
+ if(game==='shogi'&&!p.startsWith('+')&&'PLNSBR'.includes(p.toUpperCase())&&(s.turn==='b'?(selected<27||i<27):(selected>=54||i>=54)))choices=[['+','成る'],['','成らない']];
+ if(choices){pendingPromotion={m,i,choices};render();return}
+ answerMove(m,i);
 }
 function advanceQuiz(){
- at++;answers=[];wrongChoices.clear();hinted=false;render();updateHash();
+ at++;wrongCell=-1;hinted=false;pendingPromotion=null;selected=-1;drop='';error='';render();updateHash();
 }
 function saveLearning(mastered){
  const old=learned[entry.id];const same=old?.signature===signature(entry);
@@ -107,17 +116,19 @@ function renderLearning(){
  $('playback').hidden=training;$('secondary-actions').hidden=training;$('move-panel').hidden=training;$('related').hidden=training;
  $('quiz').hidden=!training||ended;$('finish').hidden=!ended||free;
  if(training&&!ended){
-  if(!answers.length)answers=possible(history[at],moves[at]);
-  $('quiz-title').textContent='次の定石手は？';$('quiz-progress').textContent=(at+1)+' / '+moves.length+' 手';
-  $('quiz-options').replaceChildren();
-  for(const m of answers){
-   const b=make('button',m,hinted?(m===moves[at]?'correct':wrongChoices.has(m)?'incorrect':''):'');
-   b.disabled=hinted;b.onclick=()=>{
-    if(m===moves[at]){advanceQuiz();return}
-    mistakes++;wrongChoices.add(m);hinted=true;render();
-   };$('quiz-options').append(b);
+  const target=moves[at],pieceGame=['shogi','chess'].includes(game);
+  $('quiz-title').textContent=target==='pass'?'パスする局面':pieceGame?'駒を選び、移動先をタップ':'次の一手を盤面でタップ';
+  $('quiz-progress').textContent=(at+1)+' / '+moves.length+' 手';
+  $('quiz-options').replaceChildren();$('quiz-options').hidden=true;
+  if(pendingPromotion&&!hinted){
+   $('quiz-options').hidden=false;
+   const pending=pendingPromotion;
+   for(const [suffix,label] of pending.choices){const b=make('button',label);b.onclick=()=>answerMove(pending.m+suffix,pending.i);$('quiz-options').append(b)}
+   const cancel=make('button','選び直す');cancel.onclick=()=>{pendingPromotion=null;selected=-1;render()};$('quiz-options').append(cancel);
+  }else if(target==='pass'&&!hinted){
+   $('quiz-options').hidden=false;const b=make('button','パス');b.onclick=()=>advanceQuiz();$('quiz-options').append(b);
   }
-  $('quiz-feedback').textContent=hinted?'この定石の手は '+moves[at]+'。確認して次へ進もう。':(answers.length===1?'候補が1つです。確認して進めよう。':'この手順で打つ手を選ぼう。');
+  $('quiz-feedback').textContent=hinted?'この定石の次の手は金色のリング。確認して進もう。':pendingPromotion?'成り・昇格を選択':drop?'持駒を打つ場所をタップ':pieceGame?'定石どおりに駒を動かそう。':'候補表示なし。覚えている場所をタップしよう。';
   $('quiz-continue').hidden=!hinted;
  }
  if(ended&&!free){

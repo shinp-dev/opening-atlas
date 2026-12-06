@@ -150,3 +150,12 @@ nav button{padding:10px 2px}
 #board{padding:4px}
 .catalog-toggle{background:var(--card)}
 }
+
+/* Readable disabled controls and clear board feedback. */
+button:disabled{opacity:1;color:#756c60;background:#eae4d9;border-color:#d3c9b9;box-shadow:none}
+.controls #next:disabled,.primary:disabled,#quiz-continue:disabled{color:#756c60;background:#eae4d9;border-color:#d3c9b9}
+#board{scroll-margin-top:10px}
+#board svg [data-cell]{touch-action:manipulation}
+#quiz-options[hidden]{display:none}
+#quiz-options button{font-family:inherit;font-size:14px}
+#quiz-feedback{min-height:0}
