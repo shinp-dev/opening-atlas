@@ -242,3 +242,6 @@ body.playback-visible{padding-bottom:calc(58px + env(safe-area-inset-bottom,0px)
 #finish .finish-line{font-size:11px}
 body.home-page #list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Keep the collapsed seek bar's safe-area padding outside the board budget. */
+@media(max-width:760px){#viewer .viewer-title #fav{font-size:17px;line-height:1}#catalog-toggle{min-height:30px}.compact-controls #seek-toggle{font-weight:500}#seek-toggle span{font-size:11px;color:var(--muted)}.board-note{margin-top:5px;margin-bottom:5px}}
