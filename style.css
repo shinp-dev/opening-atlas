@@ -245,3 +245,6 @@ body.home-page #list{grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* Keep the collapsed seek bar's safe-area padding outside the board budget. */
 @media(max-width:760px){#viewer .viewer-title #fav{font-size:17px;line-height:1}#catalog-toggle{min-height:30px}.compact-controls #seek-toggle{font-weight:500}#seek-toggle span{font-size:11px;color:var(--muted)}.board-note{margin-top:5px;margin-bottom:5px}}
+
+/* Observed popularity, distinct from the personal bookmark. */
+.popularity-stars{font-size:11px;font-weight:700;color:#9c4935;white-space:nowrap;letter-spacing:.04em}.entry-title{flex-wrap:wrap;column-gap:5px;row-gap:1px}.entry small .popularity-stars{font-size:10px}
